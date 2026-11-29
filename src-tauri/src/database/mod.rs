@@ -58,8 +58,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 // Fork 24 already carried OMP/Kimi flags and the Claude ledger when upstream
 // settled on its own v24 (DeepSeek Harness + parser_state). Fork 25 merged both
 // layouts; v26 adds WorkBuddy flags, v27 adds skill repository hosts,
-// and v28 adds CodeBuddy flags.
-pub(crate) const SCHEMA_VERSION: i32 = 28;
+// v28 adds CodeBuddy flags, and v29 adds ZCode flags.
+pub(crate) const SCHEMA_VERSION: i32 = 29;
 
 /// 安全地序列化 JSON，避免 unwrap panic
 pub(crate) fn to_json_string<T: Serialize>(value: &T) -> Result<String, AppError> {

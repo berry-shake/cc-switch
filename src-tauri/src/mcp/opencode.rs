@@ -267,6 +267,7 @@ pub fn import_from_opencode(config: &mut MultiAppConfig) -> Result<usize, AppErr
                         dsh: false,
                         workbuddy: false,
                         pi: false,
+                        zcode: false,
                     },
                     description: None,
                     homepage: None,

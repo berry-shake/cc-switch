@@ -323,6 +323,7 @@ pub fn import_from_hermes(config: &mut MultiAppConfig) -> Result<usize, AppError
                         dsh: false,
                         workbuddy: false,
                         pi: false,
+                        zcode: false,
                     },
                     description: None,
                     homepage: None,

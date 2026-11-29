@@ -15,7 +15,7 @@ use rusqlite::params;
 
 const INSTALLED_SKILL_SELECT: &str = "SELECT id, name, description, directory, repo_owner, repo_name, repo_branch,
         readme_url, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild,
-        enabled_opencode, enabled_hermes, enabled_omp, installed_at, content_hash, updated_at, enabled_mcode, enabled_agy, enabled_kimi, enabled_dsh, enabled_copilot, enabled_workbuddy, repo_host, enabled_codebuddy
+        enabled_opencode, enabled_hermes, enabled_omp, installed_at, content_hash, updated_at, enabled_mcode, enabled_agy, enabled_kimi, enabled_dsh, enabled_copilot, enabled_workbuddy, repo_host, enabled_codebuddy, enabled_zcode
  FROM skills";
 
 fn row_to_installed_skill(row: &rusqlite::Row<'_>) -> rusqlite::Result<InstalledSkill> {
@@ -45,6 +45,7 @@ fn row_to_installed_skill(row: &rusqlite::Row<'_>) -> rusqlite::Result<Installed
             copilot: row.get(22)?,
             workbuddy: row.get(23)?,
             codebuddy: row.get(25)?,
+            zcode: row.get(26)?,
         },
         installed_at: row.get(15)?,
         content_hash: row.get(16)?,
@@ -97,8 +98,8 @@ impl Database {
             "INSERT OR REPLACE INTO skills
              (id, name, description, directory, repo_owner, repo_name, repo_branch,
               readme_url, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_omp,
-              installed_at, content_hash, updated_at, enabled_mcode, enabled_agy, enabled_kimi, enabled_dsh, enabled_copilot, enabled_workbuddy, repo_host, enabled_codebuddy)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
+              installed_at, content_hash, updated_at, enabled_mcode, enabled_agy, enabled_kimi, enabled_dsh, enabled_copilot, enabled_workbuddy, repo_host, enabled_codebuddy, enabled_zcode)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)",
             params![
                 skill.id,
                 skill.name,
@@ -126,6 +127,7 @@ impl Database {
                 skill.apps.workbuddy,
                 skill.repo_host,
                 skill.apps.codebuddy,
+                skill.apps.zcode,
             ],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
@@ -194,8 +196,8 @@ impl Database {
         let conn = lock_conn!(self.conn);
         let affected = conn
             .execute(
-                "UPDATE skills SET enabled_claude = ?1, enabled_codex = ?2, enabled_gemini = ?3, enabled_grokbuild = ?4, enabled_opencode = ?5, enabled_hermes = ?6, enabled_omp = ?7, enabled_mcode = ?8, enabled_agy = ?9, enabled_kimi = ?10, enabled_dsh = ?11, enabled_copilot = ?12, enabled_workbuddy = ?13, enabled_codebuddy = ?14 WHERE id = ?15",
-                params![apps.claude, apps.codex, apps.gemini, apps.grokbuild, apps.opencode, apps.hermes, apps.omp, apps.mcode, apps.agy, apps.kimi, apps.dsh, apps.copilot, apps.workbuddy, apps.codebuddy, id],
+                "UPDATE skills SET enabled_claude = ?1, enabled_codex = ?2, enabled_gemini = ?3, enabled_grokbuild = ?4, enabled_opencode = ?5, enabled_hermes = ?6, enabled_omp = ?7, enabled_mcode = ?8, enabled_agy = ?9, enabled_kimi = ?10, enabled_dsh = ?11, enabled_copilot = ?12, enabled_workbuddy = ?13, enabled_codebuddy = ?14, enabled_zcode = ?15 WHERE id = ?16",
+                params![apps.claude, apps.codex, apps.gemini, apps.grokbuild, apps.opencode, apps.hermes, apps.omp, apps.mcode, apps.agy, apps.kimi, apps.dsh, apps.copilot, apps.workbuddy, apps.codebuddy, apps.zcode, id],
             )
             .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(affected > 0)
@@ -322,13 +324,19 @@ mod tests {
     }
 
     #[test]
-    fn omp_and_mcode_flags_round_trip_independently() {
+    fn omp_mcode_and_zcode_flags_round_trip_independently() {
         let db = Database::memory().expect("memory db");
         let mut original = skill("shared", "original", SkillApps::only(&AppType::Omp));
         original.repo_host = Some("gitlab.example.com:8443".to_string());
-        for (omp, mcode) in [(true, false), (false, true), (true, true), (false, false)] {
+        for (omp, mcode, zcode) in [
+            (true, false, false),
+            (false, true, true),
+            (true, true, false),
+            (false, false, true),
+        ] {
             original.apps.omp = omp;
             original.apps.mcode = mcode;
+            original.apps.zcode = zcode;
             db.save_skill(&original).expect("save independent flags");
             let single = db.get_installed_skill("shared").unwrap().unwrap();
             let all = db.get_all_installed_skills().unwrap();
@@ -341,6 +349,7 @@ mod tests {
             }
             let mut toggled = original.apps.clone();
             toggled.mcode = !mcode;
+            toggled.zcode = !zcode;
             assert!(db.update_skill_apps("shared", &toggled).unwrap());
             assert_eq!(
                 db.get_installed_skill("shared").unwrap().unwrap().apps,
