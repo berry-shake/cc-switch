@@ -249,6 +249,9 @@
         "limitsHelp": "agy kennt das Kontextfenster nur bei Gemini-, GPT- und Claude-Modellen. Andere Modelle (etwa DeepSeek, Kimi oder Qwen) brauchen ein Kontextfenster, sonst schlägt jede agy-Runde fehl; mit nur einem Kontextfenster bekommen sie 4096 Ausgabe-Tokens. Gib das Kontextfenster zusammen mit dem Ausgabelimit an, mindestens doppelt so groß. Bei Auswahl aus der Liste werden die Werte aus models.dev ergänzt.",
         "effortVariants": "Reasoning-Stufen",
         "effortVariantsHelp": "Die gewählten Stufen erscheinen im Modellmenü von agy als umschaltbare Denkstufen. Sie wirken nur im Modus Routing oder Aggregation, bei Direktverbindung vorerst nicht. Bei Auswahl eines Modells aus der Liste werden sie automatisch ausgefüllt.",
+        "imageInput": "Unterstützt Bildeingabe",
+        "imageInputHelp": "agy lässt nur Modelle Bilder lesen, deren ID gemini, claude oder gpt enthält; bei anderen Modellen schlägt das mit „not supported by the current model“ fehl. Schalte es ein, wenn das Upstream-Modell Bilder sehen kann. Beim Auswählen eines Modells aus der Liste wird es anhand von models.dev eingeschaltet.",
+        "imageInputGenaiOnly": "Mit dem OpenAI-kompatiblen Protokoll sendet agy keine Bilder an den Upstream; dieser Schalter wirkt nur mit dem nativen Gemini-Protokoll.",
         "limitInvalid": "Kontextfenster und Ausgabelimit müssen positive ganze Zahlen sein",
         "outputNeedsContext": "Gib auch das Kontextfenster an; agy schlägt mit nur einem Ausgabelimit fehl",
         "contextTooSmall": "Das Kontextfenster muss mindestens doppelt so groß wie das Ausgabelimit sein, sonst schlägt jede agy-Runde fehl",
@@ -739,6 +742,12 @@
       "profile": "Name des Synchronisierungsprofils",
       "autoSync": "Automatische Synchronisierung",
       "autoSyncHint": "Wenn aktiviert, löst jede Änderung an der Datenbank automatisch einen WebDAV-Upload aus.",
+      "encryptionKey": "Cloud-Daten-Verschlüsselungsschlüssel",
+      "encryptionKeyHint": "Verschlüsselt synchronisierte Cloud-Daten vor dem Hochladen; leer lassen zum Deaktivieren",
+      "encryptionKeyPlaceholder": "Verschlüsselungsschlüssel eingeben (optional)",
+      "encryptionKeyMismatch": "Der Cloud-Daten-Verschlüsselungsschlüssel dieses Geräts stimmt nicht mit dem verschlüsselten Remote-Snapshot überein. Geben Sie denselben Schlüssel wie auf Ihren anderen Geräten ein.",
+      "encryptionMissingKey": "Die Remote-Synchronisierungsdaten sind verschlüsselt. Geben Sie zuerst den Cloud-Daten-Verschlüsselungsschlüssel ein.",
+      "encryptionUnsupported": "Die Remote-Synchronisierungsdaten verwenden ein nicht unterstütztes oder ungültiges Verschlüsselungsformat. Bitte aktualisieren Sie CC Switch und versuchen Sie es erneut.",
       "test": "Verbindung testen",
       "testing": "Wird getestet …",
       "testSuccess": "Verbindung erfolgreich",
@@ -812,6 +821,8 @@
         "dbCompat": "DB-Kompatibilität",
         "warning": "Dadurch werden vorhandene Synchronisierungsdaten auf dem Remote-Server überschrieben",
         "legacyNotice": "Alte Remote-Daten wurden erkannt. Dieser Upload schreibt in den neuen v2/db-v6-Pfad und überschreibt den alten Pfad nicht.",
+        "plaintextDowngradeWarning": "Die Remote-Synchronisierungsdaten sind derzeit verschlüsselt, aber auf diesem Gerät ist kein Verschlüsselungsschlüssel festgelegt. Ein Upload überschreibt sie mit unverschlüsseltem Klartext.",
+        "plaintextDowngradeCheckbox": "Ich verstehe das Risiko und möchte die verschlüsselten Remote-Daten mit Klartext überschreiben",
         "confirm": "Upload bestätigen"
       }
     },
@@ -1306,7 +1317,7 @@
       "accountDeletedChip": "Konto gelöscht",
       "accountUnsetChip": "Kein Konto",
       "emptyTitle": "Noch keine WorkBuddy-Konten",
-      "emptyBody": "Öffnen Sie WorkBuddy und melden Sie sich an; das Konto wird hier automatisch hinzugefügt.",
+      "emptyBody": "Klicken Sie auf „Mit anderem Konto anmelden“ und melden Sie sich in WorkBuddy an; das Konto wird hier automatisch hinzugefügt.",
       "addAnotherTitle": "Möchten Sie ein anderes Konto verwenden?",
       "addAnotherBody": "Beenden Sie WorkBuddy vollständig, klicken Sie auf „Mit anderem Konto anmelden“ (WorkBuddy öffnet sich nur auf diesem Computer auf der Anmeldeseite; das aktuelle Konto wird auf dem Server nicht abgemeldet) und melden Sie sich dann in WorkBuddy an. Das Konto erscheint automatisch in der Liste.",
       "addAnotherRunning": "WorkBuddy läuft. Beenden Sie es vollständig (einschließlich Menüleiste/Tray) und klicken Sie dann auf „Mit anderem Konto anmelden“.",
@@ -2766,7 +2777,14 @@
       "showMore": "Mehr anzeigen",
       "showLess": "Weniger anzeigen",
       "less": "Weniger",
-      "more": "Mehr"
+      "more": "Mehr",
+      "rangeHint": "Shift+Klick für Bereichsauswahl",
+      "dayCount": "{{count}} Tage",
+      "applyRange": "Auf Filter anwenden",
+      "closeDetail": "Details schließen",
+      "archivedTitle": "Nur Tageszusammenfassung",
+      "archivedBody": "Rohdaten, die älter als {{days}} Tage sind, werden zu Tageswerten verdichtet, sodass kein Stundenverlauf verfügbar ist. Mit Shift+Klick auf einen anderen Tag lassen sich mehrtägige Verläufe anzeigen.",
+      "cellAriaSingle": "{{date}}: {{tokens}} Token, {{requests}} Anfragen, {{cost}}"
     },
     "trend": {
       "title": "Nutzungstrend · {{range}}",
@@ -5130,7 +5148,10 @@
     "viewAria": "Skills-Ansicht",
     "viewInstalled": "Installiert",
     "viewInstalledCount": "Installiert {{count}}",
-    "viewDiscover": "Entdecken",
+    "viewRepos": "Repositories",
+    "countOne": "{{count}} Skill",
+    "count": "{{count}} Skills",
+    "countFiltered": "{{shown}} von {{count}}",
     "searchPlaceholder": "Name, Ordner, Beschreibung oder Repo suchen",
     "lastChecked": "Zuletzt geprüft: {{when}}",
     "justNow": "gerade eben",
@@ -5141,11 +5162,13 @@
       "close": "Schließen"
     },
     "filter": {
+      "button": "Filter",
+      "statusHeading": "Status",
+      "sourceHeading": "Quelle",
       "all": "Alle",
       "updates": "Mit Updates",
       "none": "Nirgends aktiviert",
-      "inApp": "In {{app}} aktiviert",
-      "sourceButton": "Quelle: {{source}}"
+      "inApp": "In {{app}} aktiviert"
     },
     "source": {
       "local": "Lokal"
@@ -5221,8 +5244,6 @@
       "skillsShAria": "skills.sh durchsuchen",
       "skillsShHint": "Geben Sie oben mindestens 2 Zeichen ein und drücken Sie die Eingabetaste, um skills.sh zu durchsuchen.",
       "skillsShNone": "Auf skills.sh wurde nichts zu „{{query}}“ gefunden",
-      "sourceAria": "Quelle für „Entdecken“",
-      "sourceRepos": "Repos · {{count}}",
       "reload": "Repos aktualisieren",
       "listLabel": "Installierbare Skills",
       "installed": "Installiert",
@@ -5242,7 +5263,6 @@
       "onlyUninstalled": "Nur nicht installierte"
     },
     "repos": {
-      "buttonAll": "Quelle: alle",
       "buttonSome": "Quelle: {{count}} von {{total}}",
       "popoverAria": "Von „Entdecken“ verwendete Repositories",
       "enableAria": "{{repo}} in „Entdecken“ verwenden",
@@ -5452,7 +5472,10 @@
       "reauthNote": "Anmeldung abgelaufen, Wechsel dorthin nicht möglich",
       "addedOn": "Hinzugefügt am {{date}}",
       "statusLoadFailed": "Antigravity-Konten konnten nicht gelesen werden. Versuchen Sie es erneut.",
-      "empty": "Noch keine Antigravity-Konten. Das aktuell in Antigravity angemeldete Konto erscheint hier automatisch, oder klicken Sie auf „Konto hinzufügen“, um sich in agy anzumelden.",
+      "empty": "Noch keine Antigravity-Konten. Klicken Sie auf „Konto hinzufügen“, um sich in agy anzumelden, oder importieren Sie das aktuell in Antigravity angemeldete Konto.",
+      "uncollected": "Antigravity ist derzeit mit {{login}} angemeldet; dieses Konto wurde noch nicht hier importiert.",
+      "importCurrent": "Aktuelles Konto importieren",
+      "imported": "{{login}} importiert.",
       "removeNote": "agy bleibt angemeldet: Wenn agy dieses Konto verwendet, funktioniert es nach dem Entfernen weiter.",
       "switched": "Gewechselt. Falls Antigravity läuft, starten Sie es neu, damit die Änderung wirksam wird.",
       "pendingNote": "agy ist in einem Terminal geöffnet (Ihre aktuelle Anmeldung wurde gesichert). Folgen Sie den Hinweisen, um sich mit dem hinzuzufügenden Konto anzumelden; danach wird es hier automatisch hinzugefügt. Beim Abbrechen wird die vorherige Anmeldung wiederhergestellt.",
@@ -5515,13 +5538,13 @@
       "runningBody": "Beenden Sie WorkBuddy vollständig (auch in der Menüleiste bzw. im Tray), bevor Sie das Konto wechseln oder sich mit einem anderen anmelden, sonst schreibt es seine aktuelle Anmeldung zurück.",
       "unrecognizedTitle": "Das aktuelle Konto von WorkBuddy wird nicht erkannt",
       "unrecognizedBody": "Das Format der Anmeldedatei hat sich möglicherweise geändert, daher kann es noch nicht hinzugefügt werden. Es wird unverändert zwischengespeichert, bevor Sie über die Anbieterliste zu einem anderen Konto wechseln.",
-      "notImportedTitle": "Das aktuelle Konto von WorkBuddy wurde noch nicht hinzugefügt",
+      "notImportedTitle": "WorkBuddy ist derzeit mit {{login}} angemeldet; dieses Konto wurde noch nicht hier hinzugefügt.",
       "alreadyTitle": "Das aktuelle Konto ist bereits in der Liste (Snapshot aktualisiert)",
       "alreadyBody": "So fügen Sie ein weiteres Konto hinzu: Beenden Sie WorkBuddy vollständig, klicken Sie auf „Mit anderem Konto anmelden“ (CC Switch lässt WorkBuddy nur auf diesem Computer auf der Anmeldeseite öffnen; das aktuelle Konto wird auf dem Server nicht abgemeldet), melden Sie sich in WorkBuddy mit dem anderen Konto an und klicken Sie danach hier auf „Konto hinzufügen“.",
       "signedOutTitle": "WorkBuddy ist nicht angemeldet",
       "signedOutBody": "Melden Sie sich in WorkBuddy an und klicken Sie danach hier auf „Konto hinzufügen“.",
       "prepareNewLogin": "Mit anderem Konto anmelden",
-      "preparedNewLogin": "Aktuelles Konto gespeichert. WorkBuddy öffnet sich auf seiner Anmeldeseite; melden Sie sich mit einem anderen Konto an und klicken Sie danach hier auf „Konto hinzufügen“.",
+      "preparedNewLogin": "Aktuelles Konto gespeichert. WorkBuddy öffnet sich auf der Anmeldeseite; nachdem Sie sich mit einem anderen Konto angemeldet haben, erscheint es automatisch in der Kontoliste.",
       "openApp": "WorkBuddy öffnen"
     },
     "claude": {

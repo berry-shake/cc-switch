@@ -249,6 +249,9 @@
         "limitsHelp": "agy 只認得 Gemini、GPT、Claude 系列的上下文，其他模型（如 DeepSeek、Kimi、Qwen）必須填上下文視窗，否則一對話就報錯；只填上下文時輸出只有 4096 tokens。填輸出上限要同時填上下文視窗，上下文至少是輸出的 2 倍。從清單選模型時會依 models.dev 自動補上。",
         "effortVariants": "思考等級",
         "effortVariantsHelp": "選了哪些檔位，agy 的模型選單裡就能切換哪些思考強度。只在路由和聚合模式下生效，直連時暫不生效。從清單選模型時會自動填好。",
+        "imageInput": "支援圖片輸入",
+        "imageInputHelp": "agy 只讓模型 ID 裡含 gemini、claude、gpt 的模型讀圖片，其餘模型讀圖會報「目前模型不支援」。上游模型能看圖就打開它；從列表選模型時按 models.dev 自動打開。",
+        "imageInputGenaiOnly": "OpenAI 相容協定下 agy 不把圖片傳給上游，這個開關只在 Gemini 原生協定下生效。",
         "limitInvalid": "上下文視窗和輸出上限要填正整數",
         "outputNeedsContext": "填了輸出上限也要填上下文視窗，agy 只收到輸出上限會報錯",
         "contextTooSmall": "上下文視窗至少要是輸出上限的 2 倍，否則 agy 每次對話都會報錯",
@@ -739,6 +742,12 @@
       "profile": "同步設定名稱",
       "autoSync": "自動同步",
       "autoSyncHint": "開啟後每次資料庫變更都會自動上傳至 WebDAV。",
+      "encryptionKey": "雲端資料加密金鑰",
+      "encryptionKeyHint": "上傳前加密雲端同步資料；留空則以明文儲存",
+      "encryptionKeyPlaceholder": "輸入加密金鑰（選填）",
+      "encryptionKeyMismatch": "目前裝置的雲端資料加密金鑰與遠端加密資料不相符，請輸入與其他裝置一致的加密金鑰。",
+      "encryptionMissingKey": "遠端同步資料已加密，請先輸入雲端資料加密金鑰。",
+      "encryptionUnsupported": "遠端同步資料使用了不支援或無效的加密格式，請升級 CC Switch 後重試。",
       "test": "測試連線",
       "testing": "測試中...",
       "testSuccess": "連線成功",
@@ -812,6 +821,8 @@
         "dbCompat": "資料庫相容層",
         "warning": "將覆寫雲端已有的同步資料",
         "legacyNotice": "檢測到舊版雲端路徑資料。本次上傳將寫入新路徑 v2/db-v6，不會覆寫舊路徑。",
+        "plaintextDowngradeWarning": "遠端同步資料目前已加密，但本機未設定加密金鑰。繼續上傳將以明文覆寫遠端加密資料。",
+        "plaintextDowngradeCheckbox": "我已了解風險，確認以明文覆寫遠端已加密的資料",
         "confirm": "確認上傳"
       }
     },
@@ -1306,7 +1317,7 @@
       "accountDeletedChip": "帳號已刪除",
       "accountUnsetChip": "未選帳號",
       "emptyTitle": "還沒有 WorkBuddy 帳號",
-      "emptyBody": "開啟 WorkBuddy 登入後，帳號會自動收錄到這裡。",
+      "emptyBody": "點「登入另一個帳號」，在 WorkBuddy 裡登入後，帳號會自動收錄到這裡。",
       "addAnotherTitle": "要用另一個帳號？",
       "addAnotherBody": "先完全結束 WorkBuddy，點「登入另一個帳號」（只在本機讓 WorkBuddy 停在登入頁，不會在伺服器端登出目前帳號），在 WorkBuddy 裡登入後它會自動出現在列表裡。",
       "addAnotherRunning": "WorkBuddy 正在執行：先完全結束它（含選單列／系統匣），再點「登入另一個帳號」。",
@@ -2875,7 +2886,14 @@
       "showMore": "顯示更多",
       "showLess": "收起",
       "less": "少",
-      "more": "多"
+      "more": "多",
+      "rangeHint": "按住 Shift 點擊可選擇連續日期",
+      "dayCount": "{{count}} 天",
+      "applyRange": "套用到主篩選",
+      "closeDetail": "收起詳情",
+      "archivedTitle": "僅保留每日彙總",
+      "archivedBody": "超過 {{days}} 天的原始請求已歸檔為按日彙總，暫不支援按小時曲線；按住 Shift 點擊另一天可查看多日趨勢。",
+      "cellAriaSingle": "{{date}}：{{tokens}} Token，{{requests}} 次請求，{{cost}}"
     },
     "trend": {
       "title": "使用趨勢 · {{range}}",
@@ -5130,7 +5148,10 @@
     "viewAria": "Skills 檢視",
     "viewInstalled": "已安裝",
     "viewInstalledCount": "已安裝 {{count}}",
-    "viewDiscover": "探索",
+    "viewRepos": "倉庫",
+    "countOne": "{{count}} 個 Skill",
+    "count": "{{count}} 個 Skill",
+    "countFiltered": "{{shown}} / {{count}}",
     "searchPlaceholder": "搜尋名稱、目錄、描述或倉庫",
     "lastChecked": "上次檢查：{{when}}",
     "justNow": "剛剛",
@@ -5141,11 +5162,13 @@
       "close": "關閉提示"
     },
     "filter": {
+      "button": "篩選",
+      "statusHeading": "狀態",
+      "sourceHeading": "來源",
       "all": "全部",
       "updates": "可更新",
       "none": "未在任何應用啟用",
-      "inApp": "在 {{app}} 啟用",
-      "sourceButton": "來源：{{source}}"
+      "inApp": "在 {{app}} 啟用"
     },
     "source": {
       "local": "本機"
@@ -5221,8 +5244,6 @@
       "skillsShAria": "在 skills.sh 搜尋",
       "skillsShHint": "在上面輸入至少 2 個字，按 Enter 搜尋 skills.sh。",
       "skillsShNone": "skills.sh 上沒有找到「{{query}}」",
-      "sourceAria": "探索來源",
-      "sourceRepos": "倉庫 · {{count}}",
       "reload": "重新整理倉庫",
       "listLabel": "可安裝的 Skill",
       "installed": "已安裝",
@@ -5242,7 +5263,6 @@
       "onlyUninstalled": "只看未安裝"
     },
     "repos": {
-      "buttonAll": "來源：全部",
       "buttonSome": "來源：{{count}} / {{total}}",
       "popoverAria": "參與探索的倉庫",
       "enableAria": "在探索裡使用 {{repo}}",
@@ -5452,7 +5472,10 @@
       "reauthNote": "登入憑證已失效，無法切換過去",
       "addedOn": "{{date}}新增",
       "statusLoadFailed": "無法讀取 Antigravity 帳號，請重試。",
-      "empty": "還沒有 Antigravity 帳號。Antigravity 裡已登入的帳號會自動出現在這裡，也可以點「新增帳號」在終端機的 agy 裡登入。",
+      "empty": "還沒有 Antigravity 帳號。點「新增帳號」在終端機的 agy 裡登入，或收錄 Antigravity 目前登入的帳號。",
+      "uncollected": "Antigravity 目前登著 {{login}}，還沒收錄到這裡。",
+      "importCurrent": "收錄目前帳號",
+      "imported": "已收錄 {{login}}。",
       "removeNote": "不會讓 agy 登出：agy 目前登入的帳號刪除後仍然可用。",
       "switched": "已切換，若 Antigravity 正在執行，重新啟動後生效。",
       "pendingNote": "已在終端機開啟 agy（目前登入已暫存），請依提示登入要新增的帳號，完成後這裡會自動收錄。取消將恢復原來的登入。",
@@ -5515,13 +5538,13 @@
       "runningBody": "切換帳號或登入另一個帳號前，請先完全結束 WorkBuddy（含選單列／系統匣），否則它會把目前的登入寫回去。",
       "unrecognizedTitle": "無法辨識 WorkBuddy 目前登入的帳號",
       "unrecognizedBody": "登入檔案的格式可能變了，暫時無法收錄。在供應商列表切換到別的帳號前會把它原樣暫存。",
-      "notImportedTitle": "WorkBuddy 目前登入的帳號尚未收錄",
+      "notImportedTitle": "WorkBuddy 目前登著 {{login}}，還沒收錄到這裡。",
       "alreadyTitle": "目前登入的帳號已在清單中（副本已更新）",
       "alreadyBody": "要新增另一個帳號：先完全結束 WorkBuddy，點「登入另一個帳號」（CC Switch 只在本機讓 WorkBuddy 停在登入頁，不會在伺服器端登出目前帳號），在 WorkBuddy 裡登入另一個帳號，再回來點「新增帳號」。",
       "signedOutTitle": "WorkBuddy 目前沒有登入",
       "signedOutBody": "在 WorkBuddy 裡登入後，回到這裡點「新增帳號」收錄。",
       "prepareNewLogin": "登入另一個帳號",
-      "preparedNewLogin": "已收錄目前帳號，WorkBuddy 開啟後會停在登入頁。登入另一個帳號後回到這裡點「新增帳號」。",
+      "preparedNewLogin": "已收錄目前帳號，WorkBuddy 開啟後會停在登入頁。登入另一個帳號後，它會自動出現在帳號列表裡。",
       "openApp": "開啟 WorkBuddy"
     },
     "claude": {

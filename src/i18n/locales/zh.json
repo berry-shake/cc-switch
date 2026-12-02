@@ -249,6 +249,9 @@
         "limitsHelp": "agy 只认得 Gemini、GPT、Claude 系列的上下文，其他模型（如 DeepSeek、Kimi、Qwen）必须填上下文窗口，否则一对话就报错；只填上下文时输出只给 4096 tokens。填输出上限要同时填上下文窗口，上下文至少是输出的 2 倍。从列表选模型时会按 models.dev 自动补。",
         "effortVariants": "思考等级",
         "effortVariantsHelp": "选了哪些档位，agy 的模型菜单里就能切换哪些思考强度。只在路由和聚合模式下生效，直连时暂不生效。从列表选模型时会自动填好。",
+        "imageInput": "支持图片输入",
+        "imageInputHelp": "agy 只让模型 ID 里含 gemini、claude、gpt 的模型读图片，其余模型读图会报「当前模型不支持」。上游模型能看图就打开它；从列表选模型时按 models.dev 自动打开。",
+        "imageInputGenaiOnly": "OpenAI 兼容协议下 agy 不把图片发给上游，这个开关只在 Gemini 原生协议下生效。",
         "limitInvalid": "上下文窗口和输出上限要填正整数",
         "outputNeedsContext": "填了输出上限也要填上下文窗口，agy 只收输出上限会报错",
         "contextTooSmall": "上下文窗口至少要是输出上限的 2 倍，否则 agy 每次对话都会报错",
@@ -739,6 +742,12 @@
       "profile": "同步配置名",
       "autoSync": "自动同步",
       "autoSyncHint": "开启后每次数据库变更都会自动上传到 WebDAV。",
+      "encryptionKey": "云数据加密密钥",
+      "encryptionKeyHint": "上传前加密云端同步数据；留空则以明文存储",
+      "encryptionKeyPlaceholder": "输入加密密钥（可选）",
+      "encryptionKeyMismatch": "当前设备的云数据加密密钥与远端加密数据不匹配，请填写与其他设备一致的加密密钥。",
+      "encryptionMissingKey": "远端同步数据已加密，请先填写云数据加密密钥。",
+      "encryptionUnsupported": "远端同步数据使用了不受支持或无效的加密格式，请升级 CC Switch 后重试。",
       "test": "测试连接",
       "testing": "测试中...",
       "testSuccess": "连接成功",
@@ -812,6 +821,8 @@
         "dbCompat": "数据库兼容层",
         "warning": "将覆盖云端已有的同步数据",
         "legacyNotice": "检测到旧版云端路径数据。本次上传将写入新路径 v2/db-v6，不会覆盖旧路径。",
+        "plaintextDowngradeWarning": "远端同步数据当前已加密，但本机未配置加密密钥。继续上传将用明文覆盖远端加密数据。",
+        "plaintextDowngradeCheckbox": "我已了解风险，确认用明文覆盖远端已加密的数据",
         "confirm": "确认上传"
       }
     },
@@ -1306,7 +1317,7 @@
       "accountDeletedChip": "账号已删除",
       "accountUnsetChip": "未选账号",
       "emptyTitle": "还没有 WorkBuddy 账号",
-      "emptyBody": "打开 WorkBuddy 登录后，账号会自动收录到这里。",
+      "emptyBody": "点「登录另一个账号」，在 WorkBuddy 里登录后，账号会自动收录到这里。",
       "addAnotherTitle": "要用另一个账号？",
       "addAnotherBody": "先完全退出 WorkBuddy，点「登录另一个账号」（只在本机让 WorkBuddy 停在登录页，不会在服务端登出当前账号），在 WorkBuddy 里登录后它会自动出现在列表里。",
       "addAnotherRunning": "WorkBuddy 正在运行：先完全退出它（含菜单栏/托盘），再点「登录另一个账号」。",
@@ -2875,7 +2886,14 @@
       "showMore": "显示更多",
       "showLess": "收起",
       "less": "少",
-      "more": "多"
+      "more": "多",
+      "rangeHint": "按住 Shift 点击可选择连续日期",
+      "dayCount": "{{count}} 天",
+      "applyRange": "应用到主筛选",
+      "closeDetail": "收起详情",
+      "archivedTitle": "仅保留每日汇总",
+      "archivedBody": "超过 {{days}} 天的原始请求已归档为按天汇总，暂不支持按小时曲线；按住 Shift 点击另一天可查看多日趋势。",
+      "cellAriaSingle": "{{date}}：{{tokens}} Token，{{requests}} 次请求，{{cost}}"
     },
     "trend": {
       "title": "使用趋势 · {{range}}",
@@ -5130,7 +5148,10 @@
     "viewAria": "Skills 视图",
     "viewInstalled": "已安装",
     "viewInstalledCount": "已安装 {{count}}",
-    "viewDiscover": "发现",
+    "viewRepos": "仓库",
+    "countOne": "{{count}} 个 Skill",
+    "count": "{{count}} 个 Skill",
+    "countFiltered": "{{shown}} / {{count}}",
     "searchPlaceholder": "搜索名称、目录、描述或仓库",
     "lastChecked": "上次检查：{{when}}",
     "justNow": "刚刚",
@@ -5141,11 +5162,13 @@
       "close": "关闭提示"
     },
     "filter": {
+      "button": "筛选",
+      "statusHeading": "状态",
+      "sourceHeading": "来源",
       "all": "全部",
       "updates": "可更新",
       "none": "未在任何应用启用",
-      "inApp": "在 {{app}} 启用",
-      "sourceButton": "来源：{{source}}"
+      "inApp": "在 {{app}} 启用"
     },
     "source": {
       "local": "本地"
@@ -5221,8 +5244,6 @@
       "skillsShAria": "在 skills.sh 搜索",
       "skillsShHint": "在上面输入至少 2 个字，按回车搜索 skills.sh。",
       "skillsShNone": "skills.sh 上没有找到“{{query}}”",
-      "sourceAria": "发现来源",
-      "sourceRepos": "仓库 · {{count}}",
       "reload": "刷新仓库",
       "listLabel": "可安装的 Skill",
       "installed": "已安装",
@@ -5242,7 +5263,6 @@
       "onlyUninstalled": "只看未安装"
     },
     "repos": {
-      "buttonAll": "来源：全部",
       "buttonSome": "来源：{{count}} / {{total}}",
       "popoverAria": "参与发现的仓库",
       "enableAria": "在发现里使用 {{repo}}",
@@ -5452,7 +5472,10 @@
       "reauthNote": "登录凭据已失效，切不过去",
       "addedOn": "{{date}}添加",
       "statusLoadFailed": "无法读取 Antigravity 账号，请重试。",
-      "empty": "还没有 Antigravity 账号。Antigravity 里已登录的号会自动出现在这里，也可以点「添加账号」在终端的 agy 里登录。",
+      "empty": "还没有 Antigravity 账号。「添加账号」在终端的 agy 里登录，或收录 Antigravity 当前登录的号。",
+      "uncollected": "Antigravity 现在登着 {{login}}，还没收录到这里。",
+      "importCurrent": "收录当前账号",
+      "imported": "已收录 {{login}}。",
       "removeNote": "不会让 agy 退出登录：agy 现在登着的号删掉后仍然可用。",
       "switched": "已切换，若 Antigravity 正在运行，重启后生效。",
       "pendingNote": "已在终端打开 agy（当前登录已暂存），请按提示登录要添加的账号，完成后这里会自动收录。取消将恢复原来的登录。",
@@ -5515,13 +5538,13 @@
       "runningBody": "切换账号或登录另一个账号前，请先完全退出 WorkBuddy（含菜单栏/托盘），否则它会把当前登录写回去。",
       "unrecognizedTitle": "认不出 WorkBuddy 当前登录的账号",
       "unrecognizedBody": "登录文件的格式可能变了，暂时不能收录。在供应商列表切换到别的账号前会把它原样暂存。",
-      "notImportedTitle": "WorkBuddy 当前登录的账号还没收录",
+      "notImportedTitle": "WorkBuddy 当前登着 {{login}}，还没收录到这里。",
       "alreadyTitle": "当前登录的账号已在列表里（副本已更新）",
       "alreadyBody": "要添加另一个账号：先完全退出 WorkBuddy，点「登录另一个账号」（CC Switch 只在本机让 WorkBuddy 停在登录页，不会在服务端登出当前账号），在 WorkBuddy 里登录另一个账号，再回来点「添加账号」。",
       "signedOutTitle": "WorkBuddy 当前没有登录",
       "signedOutBody": "在 WorkBuddy 里登录后，回到这里点「添加账号」收录。",
       "prepareNewLogin": "登录另一个账号",
-      "preparedNewLogin": "已收录当前账号，WorkBuddy 打开后会停在登录页。登录另一个账号后回到这里点「添加账号」。",
+      "preparedNewLogin": "已收录当前账号，WorkBuddy 打开后会停在登录页。登录另一个账号后，它会自动出现在账号列表里。",
       "openApp": "打开 WorkBuddy"
     },
     "claude": {
