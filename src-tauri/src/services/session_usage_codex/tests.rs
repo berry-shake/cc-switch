@@ -628,7 +628,7 @@ fn compaction_retains_fast_cache_write_and_rebuild_fingerprint() -> Result<(), A
         assert_eq!(writes, 100_000);
         assert_eq!(semantics, INPUT_TOKEN_SEMANTICS_TOTAL);
         assert_eq!(multiplier.parse::<Decimal>().unwrap(), Decimal::new(25, 1));
-        assert_eq!(write_cost.parse::<Decimal>().unwrap(), Decimal::new(4, 1));
+        assert_eq!(write_cost.parse::<Decimal>().unwrap(), Decimal::new(5, 1));
     }
     let mut changed = lines.clone();
     changed[2]["payload"]["response_id"] = serde_json::json!("different-response");
@@ -2855,15 +2855,15 @@ fn test_cache_write_tokens_are_billed_at_subscription_input_rate() -> Result<(),
         },
     )?;
     assert_eq!((fresh, cache_read, cache_creation), (100, 300, 600));
-    // Subscription estimate: $4 input and cache write, $20 output, $0.40 cache read.
+    // Subscription estimate: $5 input and cache write, $30 output, $0.50 cache read.
     // The shared API price table still retains its separate cache-write premium.
     assert_eq!(
         cache_creation_cost.parse::<Decimal>().unwrap(),
-        "0.0024".parse().unwrap()
+        "0.003".parse().unwrap()
     );
     assert_eq!(
         total_cost.parse::<Decimal>().unwrap(),
-        "0.00392".parse().unwrap()
+        "0.00515".parse().unwrap()
     );
     Ok(())
 }
@@ -5043,10 +5043,10 @@ fn test_fast_bills_cache_write_tokens_as_ordinary_subscription_input() -> Result
     assert_eq!(row.1, INPUT_TOKEN_SEMANTICS_TOTAL);
     assert_eq!(row.2, "gpt-5.6-sol");
     assert_eq!(row.3.parse::<Decimal>().unwrap(), Decimal::new(25, 1));
-    assert_eq!(row.4.parse::<Decimal>().unwrap(), Decimal::new(32, 1));
-    assert_eq!(row.5.parse::<Decimal>().unwrap(), Decimal::new(2, 1));
-    assert_eq!(row.6.parse::<Decimal>().unwrap(), Decimal::new(4, 2));
-    assert_eq!(row.7.parse::<Decimal>().unwrap(), Decimal::new(4, 1));
+    assert_eq!(row.4.parse::<Decimal>().unwrap(), Decimal::new(4, 0));
+    assert_eq!(row.5.parse::<Decimal>().unwrap(), Decimal::new(3, 1));
+    assert_eq!(row.6.parse::<Decimal>().unwrap(), Decimal::new(5, 2));
+    assert_eq!(row.7.parse::<Decimal>().unwrap(), Decimal::new(5, 1));
 
     let base_cost = row.4.parse::<Decimal>().unwrap()
         + row.5.parse::<Decimal>().unwrap()
@@ -5061,8 +5061,8 @@ fn test_fast_bills_cache_write_tokens_as_ordinary_subscription_input() -> Result
         )?
         .parse()
         .unwrap();
-    assert_eq!(base_cost, Decimal::new(384, 2));
-    assert_eq!(total_cost, Decimal::new(96, 1));
+    assert_eq!(base_cost, Decimal::new(485, 2));
+    assert_eq!(total_cost, Decimal::new(12125, 3));
     assert_eq!(total_cost, base_cost * Decimal::new(25, 1));
     Ok(())
 }

@@ -72,6 +72,7 @@ pub fn import_from_claude(config: &mut MultiAppConfig) -> Result<usize, AppError
                         workbuddy: false,
                         pi: false,
                         zcode: false,
+                        qoder: false,
                     },
                     description: None,
                     homepage: None,

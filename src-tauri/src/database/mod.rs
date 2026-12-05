@@ -58,8 +58,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 // Fork 24 already carried OMP/Kimi flags and the Claude ledger when upstream
 // settled on its own v24 (DeepSeek Harness + parser_state). Fork 25 merged both
 // layouts; v26 adds WorkBuddy flags, v27 adds skill repository hosts,
-// v28 adds CodeBuddy flags, v29 adds ZCode flags, and v30 adds Antigravity routing.
-pub(crate) const SCHEMA_VERSION: i32 = 30;
+// v28 adds CodeBuddy flags, v29 adds ZCode flags, v30 adds Antigravity routing, and v31 adds Qoder flags.
+pub(crate) const SCHEMA_VERSION: i32 = 31;
 
 /// 安全地序列化 JSON，避免 unwrap panic
 pub(crate) fn to_json_string<T: Serialize>(value: &T) -> Result<String, AppError> {
@@ -274,7 +274,10 @@ impl Database {
                 .map_err(|e| AppError::Database(e.to_string()))?;
         }
         Self::configure_connection(&conn)?;
-        let read_cache = Arc::new(read_cache::ProxyReadCache::default());
+        let read_cache = Arc::new(read_cache::ProxyReadCache {
+            failover_reader: Some(Mutex::new(dao::failover::FailoverReader::open(&db_path)?)),
+            ..Default::default()
+        });
         register_db_change_hook(&conn, read_cache.clone());
 
         let db = Self {

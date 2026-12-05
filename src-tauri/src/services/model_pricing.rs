@@ -14,10 +14,9 @@ use std::time::Duration;
 const MODEL_PRICING_FILE_NAME: &str = "model-pricing.json";
 const MODEL_PRICING_FILE_VERSION: u32 = 1;
 
-// OpenAI's current GPT-5.6 Sol promotional API pricing (verified 2026-08-22,
-// advertised through at least 2026-11-21). models.dev may lag the vendor page;
-// batch imports are known to originate from models.dev, so normalize these
-// public model IDs before they can replace the authoritative built-in price.
+// OpenAI's standard GPT-5.6 Sol API pricing after the promotion, with the
+// 30-minute cache-write rate. Keep models.dev imports aligned with the seed.
+// https://developers.openai.com/api/docs/models/gpt-5.6-sol
 const GPT56_SOL_MODEL_IDS: [&str; 7] = [
     "gpt-5.6-sol",
     "gpt-5.6",
@@ -27,10 +26,10 @@ const GPT56_SOL_MODEL_IDS: [&str; 7] = [
     "gpt-5.6-xhigh",
     "gpt-5.6-minimal",
 ];
-const GPT56_SOL_INPUT_PRICE: &str = "4";
-const GPT56_SOL_OUTPUT_PRICE: &str = "20";
-const GPT56_SOL_CACHE_READ_PRICE: &str = "0.40";
-const GPT56_SOL_CACHE_WRITE_PRICE: &str = "5";
+const GPT56_SOL_INPUT_PRICE: &str = "5";
+const GPT56_SOL_OUTPUT_PRICE: &str = "30";
+const GPT56_SOL_CACHE_READ_PRICE: &str = "0.50";
+const GPT56_SOL_CACHE_WRITE_PRICE: &str = "6.25";
 
 static MODEL_PRICING_FILE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -200,18 +199,18 @@ fn repair_stale_gpt56_sol_price(entry: &mut ModelPricingInfo) -> bool {
         return false;
     }
 
-    let old_api_price = decimal_equals(&entry.input_cost_per_million, Decimal::from(5))
-        && decimal_equals(&entry.output_cost_per_million, Decimal::from(30))
-        && decimal_equals(&entry.cache_read_cost_per_million, Decimal::new(5, 1))
-        && (decimal_equals(&entry.cache_creation_cost_per_million, Decimal::new(625, 2))
+    let expired_promotion = decimal_equals(&entry.input_cost_per_million, Decimal::from(4))
+        && decimal_equals(&entry.output_cost_per_million, Decimal::from(20))
+        && decimal_equals(&entry.cache_read_cost_per_million, Decimal::new(4, 1))
+        && (decimal_equals(&entry.cache_creation_cost_per_million, Decimal::from(5))
             || decimal_equals(&entry.cache_creation_cost_per_million, Decimal::ZERO));
-    let current_api_price_missing_cache_write =
-        decimal_equals(&entry.input_cost_per_million, Decimal::from(4))
-            && decimal_equals(&entry.output_cost_per_million, Decimal::from(20))
-            && decimal_equals(&entry.cache_read_cost_per_million, Decimal::new(4, 1))
+    let standard_price_missing_cache_write =
+        decimal_equals(&entry.input_cost_per_million, Decimal::from(5))
+            && decimal_equals(&entry.output_cost_per_million, Decimal::from(30))
+            && decimal_equals(&entry.cache_read_cost_per_million, Decimal::new(5, 1))
             && decimal_equals(&entry.cache_creation_cost_per_million, Decimal::ZERO);
 
-    if !old_api_price && !current_api_price_missing_cache_write {
+    if !expired_promotion && !standard_price_missing_cache_write {
         return false;
     }
 
@@ -803,7 +802,7 @@ mod tests {
         with_test_home(|db, path| {
             let file = ModelPricingFile {
                 models: vec![
-                    gpt56_sol_pricing("gpt-5.6-sol", "5", "30", "0.5", "6.25"),
+                    gpt56_sol_pricing("gpt-5.6-sol", "4", "20", "0.4", "5"),
                     gpt56_sol_pricing("gpt-5.6", "4", "20", "0.4", "0"),
                     gpt56_sol_pricing("gpt-5.6-high", "5.01", "30", "0.5", "6.25"),
                 ],
@@ -829,7 +828,7 @@ mod tests {
                         entry.cache_read_cost_per_million.as_str(),
                         entry.cache_creation_cost_per_million.as_str(),
                     ),
-                    ("4", "20", "0.40", "5")
+                    ("5", "30", "0.50", "6.25")
                 );
             }
             let custom = saved
@@ -852,10 +851,10 @@ mod tests {
             assert_eq!(
                 persisted,
                 (
-                    "4".to_string(),
-                    "20".to_string(),
-                    "0.40".to_string(),
                     "5".to_string(),
+                    "30".to_string(),
+                    "0.50".to_string(),
+                    "6.25".to_string(),
                 )
             );
         });
@@ -867,7 +866,7 @@ mod tests {
         with_test_home(|db, path| {
             update_model_pricing_batch(
                 db,
-                vec![gpt56_sol_pricing("gpt-5.6-sol", "5", "30", "0.5", "6.25")],
+                vec![gpt56_sol_pricing("gpt-5.6-sol", "4", "20", "0.4", "5")],
             )
             .expect("sync stale models.dev pricing");
 
@@ -886,7 +885,7 @@ mod tests {
                     entry.cache_read_cost_per_million.as_str(),
                     entry.cache_creation_cost_per_million.as_str(),
                 ),
-                ("4", "20", "0.40", "5")
+                ("5", "30", "0.50", "6.25")
             );
         });
     }
