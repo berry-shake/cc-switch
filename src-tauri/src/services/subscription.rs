@@ -1084,7 +1084,11 @@ pub(crate) async fn query_codex_quota(
     tool_label: &str,
     expired_message: &str,
 ) -> Result<SubscriptionQuota, String> {
-    query_codex_usage(access_token, account_id, tool_label, expired_message).await
+    Ok(
+        query_codex_quota_with_metadata(access_token, account_id, tool_label, expired_message)
+            .await?
+            .quota,
+    )
 }
 
 pub(crate) async fn query_codex_usage(
@@ -1094,7 +1098,7 @@ pub(crate) async fn query_codex_usage(
     expired_message: &str,
 ) -> Result<SubscriptionQuota, String> {
     Ok(
-        query_codex_quota_with_metadata(access_token, account_id, tool_label, expired_message)
+        query_codex_usage_with_metadata(access_token, account_id, tool_label, expired_message)
             .await?
             .quota,
     )
@@ -1108,10 +1112,18 @@ pub(crate) async fn query_codex_quota_with_metadata(
     tool_label: &str,
     expired_message: &str,
 ) -> Result<CodexQuotaQueryResult, String> {
-    let (result, reset_credits) = tokio::join!(
-        query_codex_usage_with_metadata(access_token, account_id, tool_label, expired_message),
-        query_codex_reset_credits(access_token, account_id),
-    );
+    use crate::proxy::codex_quota_protection::{begin_quota_refresh, observe_quota};
+
+    let usage = async {
+        let start_revision = begin_quota_refresh();
+        let result =
+            query_codex_usage_with_metadata(access_token, account_id, tool_label, expired_message)
+                .await?;
+        observe_quota(access_token, account_id, &result.quota, start_revision);
+        Ok::<_, String>(result)
+    };
+    let (result, reset_credits) =
+        tokio::join!(usage, query_codex_reset_credits(access_token, account_id));
     let mut result = result?;
     if result.quota.success {
         result.quota.reset_credits = reset_credits;

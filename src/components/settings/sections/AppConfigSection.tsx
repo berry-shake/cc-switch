@@ -10,10 +10,12 @@ import { DirectoryInput } from "@/components/settings/DirectorySettings";
 import {
   DIRECTORY_APP,
   DIRECTORY_APPS,
+  directoryFieldForApp,
   type DirectoryAppId,
   sanitizeDir,
 } from "@/config/directoryApps";
 import { ClaudeScanDirectories } from "@/components/settings/ClaudeScanDirectories";
+import { qoderEdition } from "@/config/qoder";
 import { CodexAuthSettings } from "@/components/settings/CodexAuthSettings";
 import { CopilotVscodeSettings } from "@/components/settings/CopilotVscodeSettings";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
@@ -53,16 +55,27 @@ export function AppConfigSection({
   onSaveDirectories,
   onClaudeAdditionalDirsChange,
 }: AppConfigSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+
+  const fieldForApp = (app: DirectoryAppId) =>
+    directoryFieldForApp(app, settings, i18n?.language);
 
   const isDirty = (app: DirectoryAppId) => {
-    const { field } = DIRECTORY_APP[app];
+    const field = fieldForApp(app);
     return (
       (app === "claude" &&
         JSON.stringify(settings.claudeAdditionalConfigDirs ?? []) !==
           JSON.stringify(savedSettings?.claudeAdditionalConfigDirs ?? [])) ||
       sanitizeDir(settings[field]) !== sanitizeDir(savedSettings?.[field])
     );
+  };
+
+  const placeholderForApp = (app: DirectoryAppId) => {
+    const text = t(DIRECTORY_APP[app].placeholderKey);
+    if (app === "qoder" && qoderEdition(settings, i18n?.language) === "cn") {
+      return text.replace(/\.qoder\b/, ".qoder-cn");
+    }
+    return text;
   };
 
   const directoryRow = (app: DirectoryAppId) => (
@@ -75,9 +88,9 @@ export function AppConfigSection({
     >
       <DirectoryInput
         label=""
-        value={settings[DIRECTORY_APP[app].field]}
+        value={settings[fieldForApp(app)]}
         resolvedValue={resolvedDirs[app]}
-        placeholder={t(DIRECTORY_APP[app].placeholderKey)}
+        placeholder={placeholderForApp(app)}
         onChange={(value) => onDirectoryChange(app, value)}
         onBrowse={() => onBrowseDirectory(app)}
         onReset={() => onResetDirectory(app)}
@@ -151,6 +164,13 @@ export function AppConfigSection({
                 codexConfigDir={savedSettings?.codexConfigDir}
               />
             )}
+            {app === "copilot" && (
+              <CopilotVscodeSettings
+                settings={settings}
+                isSaving={isSaving}
+                onAutoSave={onAutoSave}
+              />
+            )}
             {directoryRow(app)}
             {app === "claude" && onClaudeAdditionalDirsChange && (
               <div className="px-4 py-3">
@@ -164,11 +184,6 @@ export function AppConfigSection({
           </SettingsCard>
         </SettingsBlock>
       ))}
-      <CopilotVscodeSettings
-        settings={settings}
-        isSaving={isSaving}
-        onAutoSave={onAutoSave}
-      />
     </>
   );
 }
