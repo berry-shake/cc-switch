@@ -62,6 +62,10 @@ export const promptsApi = {
     return await invoke("get_prompt_file_location", { app });
   },
 
+  async openFolder(app: AppId): Promise<void> {
+    await invoke("open_prompt_folder", { app });
+  },
+
   async getNativePromptFile(
     app: NativePromptAppId,
     kind: PiPromptFileKind,
