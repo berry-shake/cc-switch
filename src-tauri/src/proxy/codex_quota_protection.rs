@@ -595,6 +595,7 @@ mod tests {
                     utilization,
                     resets_at: Some("2026-11-05T09:28:09Z".to_string()),
                     used_value_usd: None,
+                    pace_window: Default::default(),
                     max_value_usd: None,
                 })
             })
@@ -861,6 +862,7 @@ mod tests {
             utilization: 99.0,
             resets_at: None,
             used_value_usd: None,
+            pace_window: Default::default(),
             max_value_usd: None,
         });
         let outcomes: Vec<Result<SubscriptionQuota, String>> = vec![

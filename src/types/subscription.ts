@@ -6,12 +6,15 @@ export type CredentialStatus =
   | "not_found"
   | "parse_error";
 
+export type PaceWindow = "byTier" | "unknown" | { seconds: number };
+
 export interface QuotaTier {
   name: string;
   /** 服务端返回的额度窗口长度（秒）；当前仅 Codex 明确提供。 */
   windowSeconds?: number | null;
   utilization: number; // 0-100
   resetsAt: string | null;
+  paceWindow?: PaceWindow;
   usedValueUsd?: number | null;
   maxValueUsd?: number | null;
   planLabel?: string | null;
@@ -29,6 +32,12 @@ export interface ExtraUsage {
 export interface ResetCredits {
   expiresAt: (string | null)[];
 }
+
+/**
+ * Google 已停止为个人账号提供 Gemini CLI 服务：后端把这个标记写进 `credentialMessage`
+ * （凭据本身没坏，重新登录也没用），界面按它显示本地化说明
+ */
+export const GEMINI_CLI_DISCONTINUED = "gemini_cli_discontinued";
 
 export interface SubscriptionQuota {
   tool: string;

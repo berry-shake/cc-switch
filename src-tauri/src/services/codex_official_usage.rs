@@ -209,6 +209,7 @@ mod tests {
                 window_seconds: Some(604_800),
                 utilization: 30.0,
                 resets_at: Some("2026-08-28T00:00:00Z".to_string()),
+                pace_window: Default::default(),
                 used_value_usd: None,
                 max_value_usd: None,
             }],

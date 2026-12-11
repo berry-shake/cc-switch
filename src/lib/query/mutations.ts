@@ -29,6 +29,7 @@ import {
 import { GROKBUILD_OFFICIAL_PROVIDER_ID } from "@/utils/providerCapabilities";
 import { appHas } from "@/config/appSpecs";
 import { qoderEdition } from "@/config/qoder";
+import { workbuddyEdition } from "@/config/workbuddy";
 
 export const useAddProviderMutation = (appId: AppId) => {
   const queryClient = useQueryClient();
@@ -569,13 +570,22 @@ export const useSaveSettingsMutation = () => {
         previous.claudeConfigDir !== settings.claudeConfigDir ||
         JSON.stringify(previous.claudeAdditionalConfigDirs ?? []) !==
           JSON.stringify(settings.claudeAdditionalConfigDirs ?? []);
-      const qoderEditionChanged =
-        qoderEdition(previous, i18n.language) !==
-        qoderEdition(settings, i18n.language);
       await settingsApi.save(settings);
-      return { rootsChanged, qoderEditionChanged };
+      return {
+        rootsChanged,
+        qoderEditionChanged:
+          qoderEdition(previous, i18n.language) !==
+          qoderEdition(settings, i18n.language),
+        workbuddyEditionChanged:
+          workbuddyEdition(previous, i18n.language) !==
+          workbuddyEdition(settings, i18n.language),
+      };
     },
-    onSuccess: async ({ rootsChanged, qoderEditionChanged }) => {
+    onSuccess: async ({
+      rootsChanged,
+      qoderEditionChanged,
+      workbuddyEditionChanged,
+    }) => {
       // Discard in-flight scans of the old roots before requesting a fresh list.
       if (rootsChanged) {
         await queryClient.cancelQueries({ queryKey: ["sessions"] });
@@ -597,6 +607,11 @@ export const useSaveSettingsMutation = () => {
       if (qoderEditionChanged) {
         await queryClient.invalidateQueries({
           queryKey: ["providers", "qoder"],
+        });
+      }
+      if (workbuddyEditionChanged) {
+        await queryClient.invalidateQueries({
+          queryKey: ["providers", "workbuddy"],
         });
       }
     },
