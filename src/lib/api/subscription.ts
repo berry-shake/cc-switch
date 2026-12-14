@@ -26,10 +26,11 @@ function recordCodexSnapshotSample<T extends CodexQuotaSnapshot>(
 }
 
 export const subscriptionApi = {
-  getQuota: (tool: string): Promise<SubscriptionQuota> =>
-    invoke<SubscriptionQuota>("get_subscription_quota", {
-      tool,
-    }),
+  getQuota: (
+    tool: string,
+    options?: { force?: boolean; maxAgeSecs?: number },
+  ): Promise<SubscriptionQuota> =>
+    invoke("get_subscription_quota", { tool, ...options }),
   getCodexQuotaSnapshot: async (): Promise<CodexQuotaSnapshot> =>
     recordCodexSnapshotSample(
       await invoke<CodexQuotaSnapshot>("get_codex_quota_snapshot"),
@@ -54,11 +55,13 @@ export const subscriptionApi = {
   getAgyAccountQuota: (
     accountId: string,
     force = false,
+    maxAgeSecs?: number,
   ): Promise<AgyAccountQuota> =>
-    invoke(
-      "agy_account_quota",
-      force ? { accountId, force: true } : { accountId },
-    ),
+    invoke("agy_account_quota", {
+      accountId,
+      ...(force ? { force } : {}),
+      ...(maxAgeSecs !== undefined ? { maxAgeSecs } : {}),
+    }),
   /** 只读本地保存的 Antigravity 额度快照，不读钥匙串、不启动 `agy`。 */
   getAgyAccountLastQuota: (
     accountId: string,

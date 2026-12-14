@@ -10,7 +10,7 @@
 //!
 //! ## 解析的事件类型
 //! - `session_meta` → 提取唯一 thread_id（子代理的 session_id 指向父线程）
-//! - `turn_context` / `event_msg` (type=thread_settings_applied) → 提取当前 model 和请求速度
+//! - `turn_context` / `event_msg` (type=thread_settings_applied) → 提取当前 model 和 service_tier
 //! - `event_msg` (type=token_count) → 提取累计 token 用量，计算 delta
 //! - `token_usage_record` → 随后的 token_count last 为 0 时补记这次用量
 
@@ -18,7 +18,8 @@ use crate::codex_config::get_codex_config_dir;
 use crate::codex_rollout_file;
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;
-use crate::proxy::usage::calculator::{CostCalculator, ModelPricing};
+use crate::proxy::usage::calculator::ModelPricing;
+use crate::proxy::usage::codex_pricing;
 use crate::proxy::usage::parser::TokenUsage;
 use crate::services::session_usage::{
     cost_columns, estimated_first_token_ms, estimated_latency_ms, metadata_modified_nanos,
@@ -50,6 +51,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     FileIdInfo, GetFileInformationByHandleEx, FILE_ID_INFO,
 };
 
+mod reprice;
+
 const CODEX_THREAD_REQUEST_ID_PREFIX: &str = "codex_session:thread-v1";
 
 /// Codex rollout 里记录的是请求时应用的 service tier，不保证等同于上游最终
@@ -68,6 +71,31 @@ impl CodexServiceTier {
             Some("priority" | "fast") => Self::Fast,
             Some("default" | "standard") => Self::Standard,
             _ => Self::Unknown,
+        }
+    }
+
+    // A thread snapshot clears an omitted tier. A partial turn_context
+    // without service_tier instead inherits the last known setting.
+    fn snapshot(settings: &serde_json::Value) -> Self {
+        Self::from_raw(
+            settings
+                .get("service_tier")
+                .and_then(serde_json::Value::as_str),
+        )
+    }
+
+    fn turn_update(payload: &serde_json::Value) -> Option<Self> {
+        payload
+            .get("service_tier")
+            .map(|tier| Self::from_raw(tier.as_str()))
+    }
+
+    fn session_multiplier(self, model: &str) -> Decimal {
+        let quota = self.quota_cost_multiplier(model);
+        if quota > Decimal::ONE {
+            quota
+        } else {
+            codex_pricing::multiplier(model, self == Self::Fast)
         }
     }
 
@@ -733,11 +761,83 @@ fn replay_caches() -> &'static Mutex<CodexReplayCaches> {
     CODEX_REPLAY_CACHES.get_or_init(|| Mutex::new(CodexReplayCaches::default()))
 }
 
+const MAX_PARENT_TIMELINE_CACHE_ENTRIES: usize = 128;
+const MAX_REPLAY_PREFIX_CACHE_ENTRIES: usize = 512;
+
 pub(crate) fn clear_codex_replay_caches() {
     // 清空即丢弃持锁 panic 时可能写了一半的内容，所以顺带解除中毒。
     let mut caches = replay_caches().lock_recover();
     *caches = CodexReplayCaches::default();
     replay_caches().clear_poison();
+}
+
+/// 仅逐出超出上限的最旧条目，避免整表清空导致高频抖动。
+fn evict_excess_entries<V>(
+    map: &mut HashMap<PathBuf, V>,
+    max_entries: usize,
+    timestamp: impl Fn(&V) -> i64,
+) {
+    if map.len() <= max_entries {
+        return;
+    }
+    let excess = map.len() - max_entries;
+    let mut keys_by_age: Vec<(i64, PathBuf)> = map
+        .iter()
+        .map(|(path, value)| (timestamp(value), path.clone()))
+        .collect();
+    keys_by_age
+        .select_nth_unstable_by(excess - 1, |a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    for (_, path) in keys_by_age.into_iter().take(excess) {
+        map.remove(&path);
+    }
+}
+
+/// 清理已删除或超上限的 Codex 回放缓存，防止长期运行后在内存中无限累积。
+///
+/// `pending` 已按现存文件 `retain` 收口且用于跳过未变更 deferred 文件的重解析与告警去重，
+/// 因此不设整表硬上限；仅对内存占用较大的 `parent_timelines` 和 `replay_prefixes` 逐出超出部分。
+fn prune_codex_replay_caches(live_files: &[PathBuf]) {
+    let Ok(mut caches) = replay_caches().lock() else {
+        return;
+    };
+    if caches.parent_timelines.is_empty()
+        && caches.replay_prefixes.is_empty()
+        && caches.pending.is_empty()
+    {
+        return;
+    }
+    let live: std::collections::HashSet<&Path> = live_files.iter().map(PathBuf::as_path).collect();
+    caches
+        .parent_timelines
+        .retain(|path, _| live.contains(path.as_path()));
+    caches
+        .replay_prefixes
+        .retain(|path, _| live.contains(path.as_path()));
+    caches
+        .pending
+        .retain(|path, _| live.contains(path.as_path()));
+
+    evict_excess_entries(
+        &mut caches.parent_timelines,
+        MAX_PARENT_TIMELINE_CACHE_ENTRIES,
+        |entry| entry.stamp.modified_nanos,
+    );
+    evict_excess_entries(
+        &mut caches.replay_prefixes,
+        MAX_REPLAY_PREFIX_CACHE_ENTRIES,
+        |entry| entry.modified,
+    );
+
+    if caches.parent_timelines.capacity() > caches.parent_timelines.len().saturating_mul(4).max(64)
+    {
+        caches.parent_timelines.shrink_to_fit();
+    }
+    if caches.replay_prefixes.capacity() > caches.replay_prefixes.len().saturating_mul(4).max(64) {
+        caches.replay_prefixes.shrink_to_fit();
+    }
+    if caches.pending.capacity() > caches.pending.len().saturating_mul(4).max(64) {
+        caches.pending.shrink_to_fit();
+    }
 }
 
 fn is_rollout_filename(file_name: &str) -> bool {
@@ -1236,6 +1336,8 @@ pub(crate) fn sync_codex_usage_with_cursors(
         }
     }
 
+    prune_codex_replay_caches(&files);
+
     if result.imported > 0 || result.deferred_files > 0 {
         log::info!(
             "[CODEX-SYNC] 同步完成: 导入 {} 条, 跳过 {} 条, deferred {} 个, 扫描 {} 个文件",
@@ -1445,25 +1547,8 @@ fn reprice_staged_codex_rows(
         let pricing = pricing_cache
             .entry(row.model.clone())
             .or_insert_with(|| find_codex_pricing(conn, &row.model));
-        let (input, output, cache_read, cache_write_cost, total) = match pricing {
-            Some(pricing) => {
-                let cost = CostCalculator::calculate_for_app("codex", &usage, pricing, multiplier);
-                (
-                    cost.input_cost.to_string(),
-                    cost.output_cost.to_string(),
-                    cost.cache_read_cost.to_string(),
-                    cost.cache_creation_cost.to_string(),
-                    cost.total_cost.to_string(),
-                )
-            }
-            None => (
-                "0".to_string(),
-                "0".to_string(),
-                "0".to_string(),
-                "0".to_string(),
-                "0".to_string(),
-            ),
-        };
+        let [input, output, cache_read, cache_write_cost, total] =
+            codex_costs(&usage, &row.model, pricing, multiplier);
         row.input_cost_usd = input;
         row.output_cost_usd = output;
         row.cache_read_cost_usd = cache_read;
@@ -1819,14 +1904,15 @@ fn apply_staged_codex_usage(
             transaction
                 .execute(
                     "INSERT OR REPLACE INTO session_log_sync (
-                        file_path, last_modified, last_line_offset, last_synced_at, last_byte_offset
-                     ) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        file_path, last_modified, last_line_offset, last_synced_at, last_byte_offset, parser_state
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     rusqlite::params![
                         cursor.file_path,
                         cursor.last_modified,
                         cursor.last_line_offset,
                         cursor.last_synced_at,
                         cursor.last_byte_offset,
+                        reprice::VERSION,
                     ],
                 )
                 .map_err(|error| AppError::Database(format!("写入 Codex cursor 失败: {error}")))?;
@@ -1996,6 +2082,78 @@ fn resolve_continuation_baseline(
     Ok(None)
 }
 
+/// Gives a continuation page the tier its predecessor ended with, if the page
+/// records usage before any tier signal of its own. Runs at most once per parse.
+#[allow(clippy::too_many_arguments)]
+fn inherit_continuation_tier(
+    tier_known: &mut bool,
+    current_service_tier: &mut CodexServiceTier,
+    is_continuation: bool,
+    file_path: &Path,
+    meta_thread_id: Option<&str>,
+    history_base_id: Option<&str>,
+    rollout_index: Option<&RolloutIndex>,
+) {
+    if *tier_known || !is_continuation {
+        return;
+    }
+    *tier_known = true;
+    if let Some(tier) = continuation_tier(file_path, meta_thread_id, history_base_id, rollout_index)
+    {
+        *current_service_tier = tier;
+    }
+}
+
+/// Same predecessor search as `resolve_continuation_baseline`. Unlike the token
+/// baseline, an unreadable predecessor only costs the Fast estimate, so it is
+/// skipped instead of deferring the import.
+fn continuation_tier(
+    file_path: &Path,
+    meta_thread_id: Option<&str>,
+    history_base_id: Option<&str>,
+    rollout_index: Option<&RolloutIndex>,
+) -> Option<CodexServiceTier> {
+    let rollout_index = rollout_index?;
+    let current_file_name = file_path.file_name();
+    let ids = meta_thread_id
+        .into_iter()
+        .chain(history_base_id.filter(|id| Some(*id) != meta_thread_id));
+    ids.filter_map(|id| rollout_index.get(id))
+        .flat_map(|candidates| candidates.iter().rev())
+        .filter(|prev| prev.file_name() < current_file_name)
+        .find_map(|prev| last_tier_in_file(prev))
+}
+
+fn last_tier_in_file(path: &Path) -> Option<CodexServiceTier> {
+    let file = fs::File::open(path).ok()?;
+    let mut reader = codex_rollout_file::reader_from_file(path, file).ok()?;
+    let mut bytes = Vec::new();
+    let mut tier = None;
+    while reader.read_until(b'\n', &mut bytes).ok()? > 0 {
+        let line = std::str::from_utf8(&bytes).unwrap_or_default();
+        if line.contains("\"thread_settings_applied\"") || line.contains("\"turn_context\"") {
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(line) {
+                let payload = value.get("payload");
+                if value.get("type").and_then(serde_json::Value::as_str) == Some("turn_context") {
+                    if let Some(update) = payload.and_then(CodexServiceTier::turn_update) {
+                        tier = Some(update);
+                    }
+                } else if let Some(settings) = payload
+                    .filter(|p| {
+                        p.get("type").and_then(serde_json::Value::as_str)
+                            == Some("thread_settings_applied")
+                    })
+                    .and_then(|p| p.get("thread_settings"))
+                {
+                    tier = Some(CodexServiceTier::snapshot(settings));
+                }
+            }
+        }
+        bytes.clear();
+    }
+    tier
+}
+
 #[cfg(test)]
 fn parse_codex_file(
     file_path: &Path,
@@ -2035,6 +2193,9 @@ fn parse_codex_file_with_index(
     let mut parent = ParentResolution::None;
     let mut current_model = "unknown".to_string();
     let mut current_service_tier = CodexServiceTier::Unknown;
+    // A continuation page may record usage before its own tier signal; it then
+    // inherits the tier the previous page ended with (looked up at most once).
+    let mut tier_known = false;
     // `total_token_usage` is session-cumulative, including across model and
     // rate-limit bucket changes. Divergent snapshots are handled by preferring
     // exact `last_token_usage`, not by splitting the cumulative baseline.
@@ -2212,6 +2373,10 @@ fn parse_codex_file_with_index(
             }
             "turn_context" => {
                 if let Some(payload) = value.get("payload") {
+                    if let Some(tier) = CodexServiceTier::turn_update(payload) {
+                        current_service_tier = tier;
+                        tier_known = true;
+                    }
                     if let Some(model) = payload
                         .get("model")
                         .or_else(|| payload.get("info").and_then(|info| info.get("model")))
@@ -2236,11 +2401,10 @@ fn parse_codex_file_with_index(
                         {
                             current_model = normalize_codex_model(model);
                         }
-                        current_service_tier = CodexServiceTier::from_raw(
-                            settings
-                                .and_then(|settings| settings.get("service_tier"))
-                                .and_then(serde_json::Value::as_str),
-                        );
+                        if let Some(settings) = settings {
+                            current_service_tier = CodexServiceTier::snapshot(settings);
+                            tier_known = true;
+                        }
                         continue;
                     }
                     Some("token_count") => {}
@@ -2253,12 +2417,12 @@ fn parse_codex_file_with_index(
                     continue;
                 };
 
-                if let Some(model) = info
+                let reported_model = info
                     .get("model")
                     .or_else(|| info.get("model_name"))
                     .or_else(|| payload.get("model"))
-                    .and_then(serde_json::Value::as_str)
-                {
+                    .and_then(serde_json::Value::as_str);
+                if let Some(model) = reported_model {
                     current_model = normalize_codex_model(model);
                 }
 
@@ -2269,6 +2433,17 @@ fn parse_codex_file_with_index(
                 let last = info
                     .get("last_token_usage")
                     .and_then(parse_cumulative_tokens);
+                inherit_continuation_tier(
+                    &mut tier_known,
+                    &mut current_service_tier,
+                    is_continuation,
+                    file_path,
+                    meta_thread_id.as_deref(),
+                    history_base_thread_id.as_deref(),
+                    rollout_index,
+                );
+                let mut request_model = None;
+                let mut request_tier = current_service_tier;
                 if let Some(pending) = pending_usage.take() {
                     // 对得上的 last 已经由这条 token_count 入账。last 为 0 是远程压缩
                     // 把本次用量只写在 token_usage_record 里之后的空快照。其它对不上的
@@ -2276,7 +2451,14 @@ fn parse_codex_file_with_index(
                     let covered = last
                         .as_ref()
                         .is_some_and(|last| usage_matches(last, &pending.usage));
-                    if !covered && last.as_ref().is_some_and(usage_is_zero) {
+                    if covered {
+                        // 档位和模型可能在请求结束和补写 token_count 之间变更。
+                        // 优先使用 token_count 明确回报的模型，否则沿用请求当时的设置。
+                        request_tier = pending.service_tier;
+                        if reported_model.is_none() && pending.model != "unknown" {
+                            request_model = Some(pending.model);
+                        }
+                    } else if last.as_ref().is_some_and(usage_is_zero) {
                         push_unmatched_usage(
                             &mut usage_record_events,
                             pending,
@@ -2401,8 +2583,8 @@ fn parse_codex_file_with_index(
                     delta,
                     event_index: nonzero_index,
                     request_suffix: None,
-                    model: current_model.clone(),
-                    service_tier: current_service_tier,
+                    model: request_model.unwrap_or_else(|| current_model.clone()),
+                    service_tier: request_tier,
                     timestamp,
                     timing,
                 });
@@ -2429,6 +2611,15 @@ fn parse_codex_file_with_index(
                 } else {
                     response_id.to_string()
                 };
+                inherit_continuation_tier(
+                    &mut tier_known,
+                    &mut current_service_tier,
+                    is_continuation,
+                    file_path,
+                    meta_thread_id.as_deref(),
+                    history_base_thread_id.as_deref(),
+                    rollout_index,
+                );
                 pending_usage = Some(PendingUsageRecord {
                     key,
                     usage,
@@ -3002,8 +3193,8 @@ fn update_codex_sync_state_on_conn(
 ) -> Result<(), AppError> {
     update_sync_state_on_conn(conn, file_path, modified, parsed.line_offset)?;
     conn.execute(
-        "UPDATE session_log_sync SET last_byte_offset = ?1 WHERE file_path = ?2",
-        rusqlite::params![parsed.observed_bytes, file_path],
+        "UPDATE session_log_sync SET last_byte_offset = ?1, parser_state = ?3 WHERE file_path = ?2",
+        rusqlite::params![parsed.observed_bytes, file_path, reprice::VERSION],
     )?;
     Ok(())
 }
@@ -3444,7 +3635,14 @@ fn sync_single_codex_file(
         .cursors
         .get(&file_path_str)
         .and_then(|c| c.last_byte_offset);
-    if file_modified == last_modified && last_byte_offset == i64::try_from(file_size).ok() {
+    let legacy = last_offset > 0
+        && pass
+            .cursors
+            .get(&file_path_str)
+            .is_none_or(|cursor| cursor.parser_state.is_none());
+    let unchanged =
+        file_modified == last_modified && last_byte_offset == i64::try_from(file_size).ok();
+    if unchanged && (!legacy || !reprice::has_retained_usage(db, file_path)?) {
         return Ok(CodexFileSyncResult::default());
     }
 
@@ -3628,6 +3826,20 @@ fn sync_single_codex_file(
         deferred: parsed.has_unterminated_tail,
         ..CodexFileSyncResult::default()
     };
+    if legacy {
+        reprice::repair(
+            db,
+            &parsed,
+            root_thread_id,
+            replay_prefix,
+            last_offset,
+            &mut pass.pricing,
+        )?;
+        if unchanged {
+            reprice::mark_checked(db, &file_path_str)?;
+            return Ok(result);
+        }
+    }
     let mut to_insert: Vec<(&ParsedTokenEvent, String)> = Vec::new();
     for (token_offset, event) in parsed.token_events.iter().enumerate() {
         let Some(event_index) = event.event_index else {
@@ -3809,23 +4021,12 @@ fn insert_codex_session_entry_on_conn(
         );
     }
 
-    // 计算费用
-    let usage = TokenUsage {
-        input_tokens: delta.input,
-        output_tokens: delta.output,
-        cache_read_tokens: delta.cached_input,
-        cache_creation_tokens: delta.cache_write_input,
-        cache_creation_1h_tokens: 0,
-        model: Some(model.to_string()),
-        message_id: None,
-    };
-
     let pricing = pricing_cache
         .entry(model.to_string())
         .or_insert_with(|| find_codex_pricing(conn, model));
-    let multiplier = service_tier.quota_cost_multiplier(model);
+    let multiplier = service_tier.session_multiplier(model);
     let [input_cost, output_cost, cache_read_cost, cache_creation_cost, total_cost] =
-        cost_columns("codex", &usage, pricing.as_ref(), multiplier);
+        codex_costs(&codex_usage(delta, model), model, pricing, multiplier);
 
     let inserted_rows = conn
         .prepare_cached(
@@ -3862,7 +4063,7 @@ fn insert_codex_session_entry_on_conn(
                 session_id.map(|s| s.to_string()),
                 Some("codex_session"), // provider_type
                 1i64,                // is_streaming
-                multiplier.to_string(),
+                multiplier.to_string(), // cost_multiplier，缺价回填时沿用
                 created_at,
                 "codex_session",     // data_source
             ]))
@@ -3871,19 +4072,50 @@ fn insert_codex_session_entry_on_conn(
     Ok(inserted_rows > 0)
 }
 
+fn codex_usage(delta: &DeltaTokens, model: &str) -> TokenUsage {
+    TokenUsage {
+        input_tokens: delta.input,
+        output_tokens: delta.output,
+        cache_read_tokens: delta.cached_input,
+        cache_creation_tokens: delta.cache_write_input,
+        cache_creation_1h_tokens: 0,
+        model: Some(model.to_string()),
+        message_id: None,
+    }
+}
+
+fn codex_costs(
+    usage: &TokenUsage,
+    model: &str,
+    pricing: &Option<ModelPricing>,
+    multiplier: Decimal,
+) -> [String; 5] {
+    let mut pricing = pricing.clone();
+    if let Some(price) = pricing.as_mut() {
+        adjust_session_pricing(price, model, usage.input_tokens);
+    }
+    cost_columns("codex", usage, pricing.as_ref(), multiplier)
+}
+
 /// 查找 Codex 模型定价（带归一化）
 fn find_codex_pricing(conn: &rusqlite::Connection, model_id: &str) -> Option<ModelPricing> {
     let model_id = normalize_codex_model(model_id);
-    let mut pricing = find_model_pricing(conn, &model_id)?;
-    // This importer estimates subscription quota, not an API invoice. Codex
-    // Credits have no separate cache-write charge. This calculator splits writes
-    // out of total input, so bill them at the ordinary input rate, not zero or
-    // the API write premium. Keep shared prices and recorded tokens intact.
-    // https://learn.chatgpt.com/docs/pricing#token-rates
-    if CodexServiceTier::Fast.quota_cost_multiplier(&model_id) > Decimal::ONE {
-        pricing.cache_creation_cost_per_million = pricing.input_cost_per_million;
+    find_model_pricing(conn, &model_id)
+}
+
+fn uses_subscription_pricing(model: &str) -> bool {
+    CodexServiceTier::Fast.quota_cost_multiplier(model) > Decimal::ONE
+}
+
+/// Keep the fork's subscription estimates separate from API prices. Credits
+/// bill cache writes as ordinary input. Models without a subscription rule
+/// use upstream API rates, including the context adjustment, exactly once.
+pub(super) fn adjust_session_pricing(price: &mut ModelPricing, model: &str, input: u32) {
+    if uses_subscription_pricing(model) {
+        price.cache_creation_cost_per_million = price.input_cost_per_million;
+    } else {
+        codex_pricing::adjust_context(price, "codex", model, input);
     }
-    Some(pricing)
 }
 
 #[cfg(test)]

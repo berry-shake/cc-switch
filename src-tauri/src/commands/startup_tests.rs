@@ -36,6 +36,10 @@ impl TestHome {
 /// It must yield before the lock is released, including on a single-thread runtime.
 /// The watchdog only prevents a regression from hanging the test process.
 fn while_connection_locked<F: Future>(db: &Arc<Database>, name: &str, command: F) -> F::Output {
+    // Clear the in-memory read cache so consecutive queries (e.g. get_current_provider
+    // followed by get_app_mode) must hit SQLite and block on `db.conn` rather than
+    // racing to completion on a cache hit before the first poll returns.
+    db.read_cache.invalidate_all();
     let (locked_tx, locked_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
     let db = db.clone();
@@ -96,7 +100,12 @@ fn startup_database_commands_yield_during_session_sync_contention() {
         };
     }
 
-    let providers = query!(get_providers, "opencode".into());
+    let providers = while_connection_locked(
+        &db,
+        "get_providers",
+        super::get_providers(app.handle().clone(), app.state(), "opencode".into()),
+    )
+    .unwrap();
     assert_eq!(providers[&provider.id].name, provider.name);
     assert_eq!(query!(get_current_provider, "claude".into()), provider.id);
     // Another app than above: the current provider is cached per app, and a cached
@@ -132,10 +141,12 @@ fn startup_database_commands_yield_during_session_sync_contention() {
     query!(delete_model_pricing, pricing.model_id);
 
     // Validation errors must still reach the caller after moving work off-thread.
-    assert!(
-        tauri::async_runtime::block_on(super::get_providers(app.state(), "invalid".into()))
-            .is_err()
-    );
+    assert!(tauri::async_runtime::block_on(super::get_providers(
+        app.handle().clone(),
+        app.state(),
+        "invalid".into()
+    ))
+    .is_err());
     let error = tauri::async_runtime::block_on(super::update_model_pricing_batch(
         app.state(),
         vec![ModelPricingInfo {
